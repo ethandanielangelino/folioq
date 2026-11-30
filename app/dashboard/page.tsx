@@ -5,7 +5,7 @@ import AskBar from '@/app/components/app/ask-bar'
 import FocusTabs from '@/app/components/app/focus-tabs'
 import QMark from '@/app/components/app/q-mark'
 import RecordTrack, { type RecordPart } from '@/app/components/app/record-track'
-import { Amount, RateNote, RollingAmount } from '@/app/components/money'
+import { Amount, MoneyProvider, RateNote, RollingAmount } from '@/app/components/money'
 import Wiggle from '@/app/components/motion/wiggle'
 import Delta from '@/app/components/portfolio/delta'
 import LiveSync from '@/app/components/portfolio/live-sync'
@@ -15,6 +15,7 @@ import PortfolioFormDialog from '@/app/dashboard/portfolio-form-dialog'
 import { displayName, getSessionUser } from '@/lib/auth'
 import { getPortfolioCards, type PortfolioCard } from '@/lib/data'
 import { getSharedWithMe, timeLeft } from '@/lib/sharing'
+import { getMoney } from '@/lib/money'
 import { createClient } from '@/lib/supabase/server'
 
 type Props = { searchParams: Promise<{ focus?: string | string[] }> }
@@ -126,9 +127,10 @@ export default async function DashboardHome({ searchParams }: Props) {
   if (!user) redirect('/login?next=/dashboard')
 
   const supabase = await createClient()
-  const [cards, shared] = await Promise.all([
+  const [cards, shared, accountMoney] = await Promise.all([
     getPortfolioCards(supabase, { ownerId: user.id }),
     getSharedWithMe(supabase),
+    getMoney(),
   ])
   const invites = (shared ?? []).filter((s) => s.status === 'pending')
 
@@ -208,6 +210,8 @@ export default async function DashboardHome({ searchParams }: Props) {
   return (
     <>
       {live}
+      {/* One portfolio in its own currency; several together in the account's. */}
+      <MoneyProvider value={focus ? focus.money : accountMoney}>
       <header>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           {focus
@@ -254,6 +258,7 @@ export default async function DashboardHome({ searchParams }: Props) {
           />
         )}
       </header>
+      </MoneyProvider>
 
       {/* The assistant: ask straight from here. */}
       {subject && (
@@ -326,6 +331,7 @@ export default async function DashboardHome({ searchParams }: Props) {
               return (
                 <li key={c.portfolio.id}>
                   <Wiggle tilt={2} shake={0.35}>
+                    <MoneyProvider value={c.money}>
                     <article className={`${card} p-5 sm:p-6`}>
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
@@ -372,6 +378,7 @@ export default async function DashboardHome({ searchParams }: Props) {
                         </Link>
                       </div>
                     </article>
+                    </MoneyProvider>
                   </Wiggle>
                 </li>
               )

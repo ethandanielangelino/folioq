@@ -9,6 +9,8 @@ export interface PortfolioRow {
   created_at: string
   /** Added by supabase/setup.sql. Absent until that script has been run. */
   share_token?: string | null
+  /** The currency it is shown in, for everyone (supabase/currency.sql). Null: each viewer's account setting. */
+  currency?: string | null
 }
 
 export interface HoldingRow {

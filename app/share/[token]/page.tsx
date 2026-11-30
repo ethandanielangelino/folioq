@@ -9,7 +9,6 @@ import ThesisList from '@/app/components/portfolio/thesis-list'
 import { MoneyProvider } from '@/app/components/money'
 import ThemeToggle from '@/app/components/theme-toggle'
 import { getSharedPortfolioView } from '@/lib/data'
-import { getMoney } from '@/lib/money'
 
 type Props = { params: Promise<{ token: string }> }
 
@@ -26,7 +25,8 @@ export default async function SharedPortfolioPage({ params }: Props) {
   if (!view) notFound()
 
   const { portfolio, holdings } = view
-  const money = await getMoney()
+  // The portfolio's own currency when its owner set one, else the visitor's.
+  const money = view.money
 
   return (
     <MoneyProvider value={money}>

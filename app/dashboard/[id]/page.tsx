@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { ChevronLeft, Eye, Pencil } from 'lucide-react'
+import { MoneyProvider } from '@/app/components/money'
 import { ChallengeButton } from '@/app/components/portfolio/ask'
 import AskOnArrival from '@/app/components/portfolio/ask-on-arrival'
 import { LiveRefresh } from '@/app/components/portfolio/live'
@@ -31,6 +32,7 @@ import {
 import { marketDate } from '@/lib/format'
 import { APP_RESEARCH } from '@/lib/routes'
 import { getPeople, getSharedWithMe, timeLeft } from '@/lib/sharing'
+import { accountCurrency } from '@/lib/money'
 import { createClient } from '@/lib/supabase/server'
 
 type Props = {
@@ -74,11 +76,12 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
   const canEdit = isOwner || role === 'editor'
 
   // The assistant conversation and the list of who has access are the owner's.
-  const [chatState, people, sharedWithMe, assetTypes] = await Promise.all([
+  const [chatState, people, sharedWithMe, assetTypes, ownCurrency] = await Promise.all([
     isOwner ? getChats(supabase, portfolio.id) : { available: false, chats: [] },
     isOwner ? getPeople(supabase, portfolio.id) : null,
     isOwner ? null : getSharedWithMe(supabase),
     canEdit ? assetTypesAvailable(supabase) : false,
+    accountCurrency(),
   ])
   const membership = sharedWithMe?.find((s) => s.portfolioId === portfolio.id) ?? null
   const today = marketDate()
@@ -91,7 +94,13 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
   const invested = holdings.filter((h) => h.assetClass !== 'cash')
   const withThesis = invested.filter((h) => h.thesis).length
   const hasPurpose = Boolean(portfolio.mandate?.trim())
-  const editable = { id: portfolio.id, name: portfolio.name, mandate: portfolio.mandate }
+  const editable = {
+    id: portfolio.id,
+    name: portfolio.name,
+    mandate: portfolio.mandate,
+    currency: view.currency,
+    accountCurrency: ownCurrency,
+  }
 
   // The portfolio's cash lines: what purchases can be paid from and sales paid into.
   const cashLines = holdings
@@ -151,6 +160,8 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
   )
 
   return (
+    // Amounts in the portfolio's own currency when its owner set one, else the account's.
+    <MoneyProvider value={view.money}>
     <div className="flex flex-col gap-6">
       {/* Hear about changes made from another account as they happen. */}
       <LiveSync
@@ -359,5 +370,6 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
       )}
 
     </div>
+    </MoneyProvider>
   )
 }

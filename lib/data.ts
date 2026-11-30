@@ -7,7 +7,7 @@ import { withDirectQuotes } from '@/lib/direct-prices'
 import { withVenueQuotes } from '@/lib/venue-prices'
 import { isForeignListing, toVenueId } from '@/lib/venues'
 import { yahooListing } from '@/lib/yahoo'
-import { CURRENCIES } from '@/lib/currency'
+import { CURRENCIES, isCurrency } from '@/lib/currency'
 import {
   METALS,
   groupLabel,
@@ -18,7 +18,7 @@ import {
 } from '@/lib/assets'
 import { getProfile, type CompanyProfile, type Quote } from '@/lib/finnhub'
 import { marketDate } from '@/lib/format'
-import { getMoney } from '@/lib/money'
+import { getPortfolioMoney, type MoneyState } from '@/lib/money'
 import type { PriceSource } from '@/lib/price-sources'
 import { historyNotSetUp, positionOn, positionTimeline, toHistoryEntry, type HistoryEntry } from '@/lib/history'
 import {
@@ -131,6 +131,10 @@ export interface PortfolioView {
   quotes: Record<string, Quote | null>
   /** The display currency the holdings were valued for (direct quotes depend on it). */
   pricedIn: string
+  /** The currency the portfolio is shown in: its own, or the account's. */
+  money: MoneyState
+  /** Its own currency, if the owner set one (null: the account's). */
+  currency: string | null
   /** False until supabase/setup.sql has added portfolios.share_token. */
   sharingAvailable: boolean
   /** When the quotes above were fetched (ms since epoch). */
@@ -154,6 +158,8 @@ export interface PortfolioCard {
   totals: PortfolioTotals
   /** Recent value history for the sparkline, oldest first. */
   history: HistoryPoint[]
+  /** The currency the card is shown in: the portfolio's own, or the account's. */
+  money: MoneyState
 }
 
 const UNCLASSIFIED = 'Funds and other'
@@ -260,7 +266,7 @@ export async function buildPortfolioView(
     getAssetQuotes(inputs, lastClosesBefore(priceRows, today)),
     getProfiles(listedTickers),
     Promise.all(coins.map(async (coin) => [coin, await cryptoName(coin)] as const)),
-    getMoney(),
+    getPortfolioMoney(portfolio.currency),
   ])
   const coinName = new Map(coinNames)
   // A coin on a chosen exchange takes that exchange's price. Other coins quoted
@@ -337,6 +343,8 @@ export async function buildPortfolioView(
     history,
     quotes,
     pricedIn: money.code,
+    money,
+    currency: isCurrency(portfolio.currency) ? portfolio.currency : null,
     sharingAvailable: 'share_token' in portfolio,
     fetchedAt: Date.now(),
     holdingHistory,
@@ -624,17 +632,24 @@ export async function getPortfolioCards(
       : { data: [] as PriceRow[], error: null }
   // The sparkline is decoration: if prices can't be read, cards simply go without.
   const priceRows = prices.error ? [] : ((prices.data ?? []) as PriceRow[])
-  const [usdQuotes, money] = await Promise.all([
+  const [usdQuotes, moneys] = await Promise.all([
     getAssetQuotes(allInputs, lastClosesBefore(priceRows, today)),
-    getMoney(),
+    Promise.all(rows.map((portfolio) => getPortfolioMoney(portfolio.currency))),
   ])
-  // A coin on a chosen exchange is valued there; two portfolios can choose
-  // different exchanges for the same coin, so that is done per portfolio below.
-  const quotes = await withDirectQuotes(
-    allInputs.filter((h) => !h.venue),
-    usdQuotes,
-    money
+  const moneyOf = new Map(rows.map((portfolio, i) => [portfolio.id, moneys[i]]))
+  // Coins quoted directly in a portfolio's currency use that price, so each
+  // currency in use gets its own set. A coin on a chosen exchange is valued
+  // there; two portfolios can choose different exchanges for the same coin,
+  // so that is done per portfolio below.
+  const unvenued = allInputs.filter((h) => !h.venue)
+  const byCurrency = new Map(
+    await Promise.all(
+      [...new Map(moneys.map((m) => [m.code, m])).values()].map(
+        async (m) => [m.code, await withDirectQuotes(unvenued, usdQuotes, m)] as const
+      )
+    )
   )
+  const quotesFor = (portfolioId: string) => byCurrency.get(moneyOf.get(portfolioId)?.code ?? 'USD') ?? usdQuotes
   const closes = priceRows
     .map((p) => ({
       ticker: p.ticker,
@@ -647,14 +662,14 @@ export async function getPortfolioCards(
     await Promise.all(
       rows.map(async (portfolio) => {
         const inputs = (byPortfolio.get(portfolio.id) ?? []).map(toHoldingInput)
-        return [portfolio.id, await withVenueQuotes(inputs, quotes)] as const
+        return [portfolio.id, await withVenueQuotes(inputs, quotesFor(portfolio.id))] as const
       })
     )
   )
 
   return rows.map((portfolio) => {
     const inputs = (byPortfolio.get(portfolio.id) ?? []).map(toHoldingInput)
-    const valued = valueHoldings(inputs, venueQuotes.get(portfolio.id) ?? quotes)
+    const valued = valueHoldings(inputs, venueQuotes.get(portfolio.id) ?? quotesFor(portfolio.id))
     const totals = withoutCash(computeTotals(valued), valued)
 
     const history = buildHistory(inputs, closes)
@@ -672,6 +687,7 @@ export async function getPortfolioCards(
       cash: valued.filter((h) => h.assetClass === 'cash').reduce((sum, h) => sum + h.marketValue, 0),
       totals,
       history,
+      money: moneyOf.get(portfolio.id)!,
     }
   })
 }

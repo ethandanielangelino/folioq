@@ -275,7 +275,7 @@ export function AddHoldingForm({
       const ticket = ++asked.current.price
       const key = askKey({ ...current, ticker: sym, assetClass: startClass, openedAt: initial?.date ?? today })
       later('price', 0, async () => {
-        const result = await getPriceOn(sym, startClass, initial?.date ?? today)
+        const result = await getPriceOn(sym, startClass, initial?.date ?? today, { portfolioId })
         if (ticket === asked.current.price) setQuote({ status: 'done', asked: key, result })
       })
     }
@@ -307,6 +307,7 @@ export function AddHoldingForm({
         at,
         exchange: kindOf(next.assetClass) === 'crypto' ? next.exchange : null,
         market: kindOf(next.assetClass) === 'listed' ? next.market : null,
+        portfolioId,
       })
       if (ticket === asked.current.price) setQuote({ status: 'done', asked: key, result })
     })

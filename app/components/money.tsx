@@ -18,7 +18,7 @@ import {
 import type { MoneyState } from '@/lib/money'
 import { COINBASE, FINNHUB, GOLD_API, KRAKEN, directExchanges } from '@/lib/price-sources'
 
-const DEFAULT: MoneyState = { ...USD, source: 'usd', asOf: '', wanted: 'USD', provider: null }
+const DEFAULT: MoneyState = { ...USD, source: 'usd', asOf: '', wanted: 'USD', provider: null, setBy: 'account' }
 const MoneyContext = createContext<MoneyState>(DEFAULT)
 
 /**
@@ -125,10 +125,15 @@ export function RateNote({
   pointToSettings?: boolean
 }) {
   const state = useMoney()
+  // A portfolio with its own currency: say so, and that its owner sets it (not the account setting).
+  const own = state.setBy === 'portfolio'
+  const ownNote = own ? <>This portfolio is shown in {state.wanted}, the currency its owner chose for it. </> : null
+  const settingsLink = pointToSettings && !own
 
   if (state.source === 'usd') {
     return (
       <p className={className}>
+        {ownNote}
         Prices are estimates from public market data, in US dollars: <UsdSources />. <AboutPrices />
       </p>
     )
@@ -137,6 +142,7 @@ export function RateNote({
   if (state.source === 'unavailable') {
     return (
       <p className={className}>
+        {ownNote}
         Prices are estimates from public market data, in US dollars: <UsdSources />. Exchange rates for{' '}
         {state.wanted} can&apos;t be reached right now, so amounts are in US dollars. <AboutPrices />
       </p>
@@ -147,6 +153,7 @@ export function RateNote({
   const direct = directExchanges(state.code)
   return (
     <p className={className}>
+      {ownNote}
       Prices are estimates from public market data. Shares, funds, gold and silver are priced in US
       dollars (<Source source={FINNHUB} />, <Source source={GOLD_API} />) and shown in {state.code} at{' '}
       {describeRate(state)}
@@ -177,7 +184,7 @@ export function RateNote({
         </>
       )}{' '}
       <AboutPrices />
-      {pointToSettings && (
+      {settingsLink && (
         <>
           {' '}
           <Link href="/account" className="underline underline-offset-2">

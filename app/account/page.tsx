@@ -96,7 +96,7 @@ export default async function AccountPage() {
 
       <Block
         title="Currency"
-        description="Choose the currency every amount in FolioQ is shown in. It follows your account to any device you sign in on."
+        description="Choose the currency amounts in FolioQ are shown in. It follows your account to any device you sign in on. A portfolio can have its own currency instead: set it under Edit details on that portfolio. Totals across portfolios use this one."
       >
         <CurrencyPicker id="account-currency" />
         <RateNote

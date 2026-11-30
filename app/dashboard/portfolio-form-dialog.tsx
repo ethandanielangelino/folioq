@@ -23,6 +23,8 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { useToast } from '@/app/components/toast'
+import { useMoney } from '@/app/components/money'
+import { CURRENCIES } from '@/lib/currency'
 
 /**
  * Creates a portfolio, or edits one when `portfolio` is given.
@@ -34,7 +36,15 @@ export default function PortfolioFormDialog({
   defaultOpen = false,
   holdingCount,
 }: {
-  portfolio?: { id: string; name: string; mandate: string | null }
+  portfolio?: {
+    id: string
+    name: string
+    mandate: string | null
+    /** Its own currency, or null to follow the account setting. */
+    currency?: string | null
+    /** The owner's account setting, named in the "same as my account" choice. */
+    accountCurrency?: string
+  }
   triggerLabel: string
   triggerClassName?: string
   /** Start open, for links that lead straight to "say what this is for". */
@@ -49,6 +59,9 @@ export default function PortfolioFormDialog({
   const [pending, startTransition] = useTransition()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const editing = Boolean(portfolio)
+  // Outside a portfolio page the amounts on screen are in the account's currency.
+  const shown = useMoney()
+  const account = portfolio?.accountCurrency ?? (shown.setBy === 'account' ? shown.wanted : 'USD')
 
   function confirmDelete() {
     if (!portfolio) return
@@ -106,7 +119,7 @@ export default function PortfolioFormDialog({
           {confirmingDelete
             ? `This removes the portfolio, its ${holdingCount === 1 ? 'one holding' : `${holdingCount ?? 0} holdings`} and their theses and history, the assistant conversations, and any share link. It can’t be undone.`
             : editing
-              ? 'Change the name or what this portfolio is for.'
+              ? 'Change the name, what this portfolio is for, or the currency it is shown in.'
               : 'Name it after the money it tracks. You can add holdings right after.'}
         </DialogDescription>
 
@@ -161,6 +174,23 @@ export default function PortfolioFormDialog({
               Worth filling in. The assistant reads every question through this: whose money it
               is, what it is meant to do, and any limits you work within. People with the share
               link see it too.
+            </span>
+          </label>
+
+          <label className="flex flex-col gap-2">
+            <span className={fieldLabel}>Currency</span>
+            <select name="currency" defaultValue={portfolio?.currency ?? ''} className={field}>
+              <option value="">Same as my account setting ({account})</option>
+              {CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code}, {c.name}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs leading-5 font-normal text-zinc-500 dark:text-zinc-400">
+              The currency this portfolio&apos;s amounts are shown in, for you and everyone you share it with. Other
+              portfolios keep their own. Prices are still looked up in US dollars and converted at the latest rate, so
+              converted figures may not be exact.
             </span>
           </label>
 

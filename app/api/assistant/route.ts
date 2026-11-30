@@ -6,7 +6,6 @@ import { marketDate } from '@/lib/format'
 import { gatherSources } from '@/lib/assistant-sources'
 import { EARLIER_CHAT, getChats, getOwnedPortfolioView, isUuid } from '@/lib/data'
 import { streamChatReply } from '@/lib/gemini'
-import { getMoney } from '@/lib/money'
 import { createClient } from '@/lib/supabase/server'
 
 // Streams the assistant's answer while it is being written. When the model
@@ -62,8 +61,8 @@ export async function POST(request: Request) {
   const requested = typeof body.chatId === 'string' ? body.chatId : ''
   if (requested && requested !== EARLIER_CHAT && !isUuid(requested)) return json('Bad request.', 400)
 
-  // The display currency was already looked up for the view (getMoney is cached per request).
-  const money = await getMoney()
+  // The portfolio's currency (its own, or the account's), looked up with the view.
+  const money = view.money
   const [{ available, chats }, sources] = await Promise.all([
     getChats(supabase, view.portfolio.id),
     gatherSources(view, money),

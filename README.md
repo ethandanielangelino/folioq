@@ -212,12 +212,13 @@ The database keeps every edit honest (`keep_history_revision` in `supabase/edits
 
 ## Display currency
 
-Everything is stored and calculated in US dollars, because that is what US-listed shares trade in. A person can choose another currency to *see* amounts in, under Account settings (the only place it is set); each amount is then multiplied by the current rate as it is printed. Percentages and the database are untouched, and costs are still entered in dollars.
+Everything is stored and calculated in US dollars, because that is what US-listed shares trade in. A person can choose another currency to *see* amounts in, under Account settings, and a portfolio's owner can give that portfolio its own (below); each amount is then multiplied by the current rate as it is printed. Percentages and the database are untouched, and costs are still entered in dollars.
 
 - **Where the choice lives:** on the account (`user_metadata.currency`) so it follows the person between devices, and in a cookie so the same browser keeps it on public pages. No new tables.
 - **Rates** (`lib/fx.ts`), both free and keyless: a live feed (fxratesapi.com, then Coinbase's public rates) reused for a minute, and the European Central Bank's daily reference rate via Frankfurter. The live figure is used only when it is within 5% of the ECB's (`pickRate` in `lib/currency.ts`); otherwise, or if no live source answers, the ECB rate is used. Wherever amounts are converted, a note says prices are live in US dollars, that converted figures are approximate, and names and links the site the rate came from. If nothing can be fetched, amounts stay in dollars and the page says so.
 - **In components:** server components print `<Amount value={usd} />`; client components call `formatMoney(usd, useMoney())`. Pages without a `MoneyProvider` (the public marketing pages and their sample fund) show dollars.
 - The assistant is given figures in the same currency the page shows.
+- **A currency per portfolio** (`supabase/currency.sql`, one column: `portfolios.currency`). The owner picks it under Edit details; blank means "same as my account setting", as every existing portfolio stays. It applies to everyone who opens that portfolio, including people it is shared with and the public link, and to its card on the home, Portfolios and Shared pages. `getPortfolioMoney` in `lib/money.ts` decides; the portfolio page wraps itself in a `MoneyProvider` with it, and prices looked up for that portfolio (Add, Buy, Sell, editing an entry) use it too. Totals across several portfolios stay in the account currency. The rate note says when a portfolio has its own currency. Before the script is run, choosing one says to run it, and "same as my account" still saves. Tested in PGlite (7 checks).
 
 ## Assistant chats
 

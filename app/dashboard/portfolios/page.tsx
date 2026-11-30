@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowUpRight } from 'lucide-react'
-import { Amount, RateNote } from '@/app/components/money'
+import { Amount, MoneyProvider, RateNote } from '@/app/components/money'
 import Wiggle from '@/app/components/motion/wiggle'
 import Delta from '@/app/components/portfolio/delta'
 import Sparkline from '@/app/components/portfolio/sparkline'
@@ -133,11 +133,12 @@ export default async function PortfoliosPage() {
         </div>
       ) : (
         <ul className="mt-6 grid gap-5 md:grid-cols-2">
-          {cards.map(({ portfolio, totals, holdingCount, thesisCount, history }) => {
+          {cards.map(({ portfolio, totals, holdingCount, thesisCount, history, money }) => {
             const missing = holdingCount - thesisCount
             return (
               <li key={portfolio.id}>
                 <Wiggle tilt={3} shake={0.45} className="h-full [&>div]:h-full [&>div>div]:h-full">
+                  <MoneyProvider value={money}>
                   <Link
                     href={`/dashboard/${portfolio.id}`}
                     className={`${card} group flex h-full flex-col p-6 transition-[border-color,box-shadow] duration-200 hover:border-mint-600/50 hover:shadow-xl hover:shadow-black/[.08] dark:hover:border-mint-400/50`}
@@ -199,6 +200,7 @@ export default async function PortfoliosPage() {
                       </p>
                     </div>
                   </Link>
+                  </MoneyProvider>
                 </Wiggle>
               </li>
             )

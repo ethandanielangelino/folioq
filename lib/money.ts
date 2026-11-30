@@ -23,26 +23,33 @@ export interface MoneyState extends Money {
   wanted: string
   /** The site the rate came from. Null for US dollars and when unavailable. */
   provider: Provider | null
+  /**
+   * Whose choice it is: the person's account setting, or the portfolio's own
+   * currency (set by its owner, the same for everyone who opens it).
+   */
+  setBy: 'account' | 'portfolio'
 }
 
 /**
- * The display currency for this request. A signed-in person's choice is kept
- * on their account so it follows them between devices; a cookie covers
- * visitors who aren't signed in (someone opening a public link).
+ * The currency a signed-in person chose for their account. It is kept on
+ * their account so it follows them between devices; a cookie covers visitors
+ * who aren't signed in (someone opening a public link).
  */
-export const getMoney = cache(async (): Promise<MoneyState> => {
+export const accountCurrency = cache(async (): Promise<string> => {
   const user = await getSessionUser()
   const saved = user?.user_metadata?.currency
   const fromCookie = (await cookies()).get(CURRENCY_COOKIE)?.value
-  const wanted = isCurrency(saved) ? saved : isCurrency(fromCookie) ? fromCookie : 'USD'
+  return isCurrency(saved) ? saved : isCurrency(fromCookie) ? fromCookie : 'USD'
+})
 
+/** Amounts in `wanted`, at its rate. Cached per currency for the request. */
+const moneyIn = cache(async (wanted: string, setBy: MoneyState['setBy']): Promise<MoneyState> => {
   if (wanted === 'USD') {
-    return { code: 'USD', rate: 1, source: 'usd', asOf: '', wanted, provider: null }
+    return { code: 'USD', rate: 1, source: 'usd', asOf: '', wanted, provider: null, setBy }
   }
-
   const found = await getRate(wanted)
   if (!found) {
-    return { code: 'USD', rate: 1, source: 'unavailable', asOf: '', wanted, provider: null }
+    return { code: 'USD', rate: 1, source: 'unavailable', asOf: '', wanted, provider: null, setBy }
   }
   return {
     code: wanted,
@@ -51,5 +58,17 @@ export const getMoney = cache(async (): Promise<MoneyState> => {
     asOf: found.asOf,
     wanted,
     provider: found.provider,
+    setBy,
   }
 })
+
+/** The display currency for this request: the account's choice. */
+export const getMoney = cache(async (): Promise<MoneyState> => moneyIn(await accountCurrency(), 'account'))
+
+/**
+ * The currency a portfolio is shown in: its own, when its owner chose one
+ * (portfolios.currency, supabase/currency.sql), else the account's.
+ */
+export async function getPortfolioMoney(currency: unknown): Promise<MoneyState> {
+  return isCurrency(currency) ? moneyIn(currency, 'portfolio') : getMoney()
+}

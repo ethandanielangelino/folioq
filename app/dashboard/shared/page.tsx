@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Eye, Pencil } from 'lucide-react'
-import { Amount, RateNote } from '@/app/components/money'
+import { Amount, MoneyProvider, RateNote } from '@/app/components/money'
 import Delta from '@/app/components/portfolio/delta'
 import LiveSync from '@/app/components/portfolio/live-sync'
 import Sparkline from '@/app/components/portfolio/sparkline'
@@ -135,6 +135,7 @@ export default async function SharedPage() {
                       </div>
 
                       {numbers && (
+                        <MoneyProvider value={numbers.money}>
                         <div className="mt-5 flex items-end justify-between gap-4">
                           <div>
                             <p className="text-3xl font-semibold tracking-tight text-black tabular-nums dark:text-zinc-50">
@@ -147,6 +148,7 @@ export default async function SharedPage() {
                           </div>
                           <Sparkline points={numbers.history} />
                         </div>
+                        </MoneyProvider>
                       )}
 
                       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-black/[.06] pt-4 dark:border-white/[.08]">

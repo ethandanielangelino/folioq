@@ -48,7 +48,7 @@ import { cashCovers, planBuy, planSale, unitsForMoney } from '@/lib/portfolio'
 import { isIsoDate, saleDateProblem, shiftDate } from '@/lib/sale-date'
 import { datedPrice, type DatedPrice } from '@/lib/dated-price'
 import { outcomeMessage, type OutcomeStatus } from '@/lib/chat-actions'
-import { getMoney } from '@/lib/money'
+import { getMoney, getPortfolioMoney } from '@/lib/money'
 import { sourceLabel } from '@/lib/price-sources'
 import { draftThesis, type ThesisDraft } from '@/lib/gemini'
 import { normalizeShareCode, sharingNotSetUp, type MemberRole } from '@/lib/sharing'
@@ -211,7 +211,7 @@ async function findHolding(
 // ---------------------------------------------------------------------------
 
 type PortfolioFields =
-  | { valid: true; name: string; mandate: string | null }
+  | { valid: true; name: string; mandate: string | null; currency: string | null; currencyGiven: boolean }
   | { valid: false; error: string }
 
 function validatePortfolioFields(formData: FormData): PortfolioFields {
@@ -222,7 +222,20 @@ function validatePortfolioFields(formData: FormData): PortfolioFields {
   if (mandate.length > 500) {
     return { valid: false, error: 'Keep the mandate under 500 characters.' }
   }
-  return { valid: true, name, mandate: mandate || null }
+  // '' follows each viewer's account setting. Missing from the form: leave it as it is.
+  const currencyGiven = formData.has('currency')
+  const currency = text(formData, 'currency').toUpperCase()
+  if (currency && !isCurrency(currency)) return { valid: false, error: 'Choose a currency from the list.' }
+  return { valid: true, name, mandate: mandate || null, currency: currency || null, currencyGiven }
+}
+
+const CURRENCY_NOT_SET_UP =
+  'A currency for each portfolio needs one more database script. Run supabase/currency.sql in the Supabase SQL editor, or leave it on your account setting.'
+
+/** The currency a portfolio is shown in, read from the database: its own, or the account's. */
+async function portfolioMoney(supabase: Supabase, portfolioId: string) {
+  const { data } = await supabase.from('portfolios').select('*').eq('id', portfolioId).maybeSingle()
+  return getPortfolioMoney((data as { currency?: unknown } | null)?.currency)
 }
 
 export async function createPortfolio(formData: FormData): Promise<ActionResult> {
@@ -232,11 +245,15 @@ export async function createPortfolio(formData: FormData): Promise<ActionResult>
   const fields = validatePortfolioFields(formData)
   if (!fields.valid) return { ok: false, error: fields.error }
 
+  const row: Record<string, unknown> = { user_id: user.id, name: fields.name, mandate: fields.mandate }
   const { data, error } = await supabase
     .from('portfolios')
-    .insert({ user_id: user.id, name: fields.name, mandate: fields.mandate })
+    .insert(fields.currency ? { ...row, currency: fields.currency } : row)
     .select('id')
     .single()
+  if (error && missingColumn(error)) {
+    return { ok: false, error: CURRENCY_NOT_SET_UP }
+  }
 
   if (error || !data) {
     // 42501: row level security refused the insert, which means the owner
@@ -266,13 +283,21 @@ export async function updatePortfolio(
   const fields = validatePortfolioFields(formData)
   if (!fields.valid) return { ok: false, error: fields.error }
 
-  const { data, error } = await supabase
-    .from('portfolios')
-    .update({ name: fields.name, mandate: fields.mandate })
-    .eq('id', portfolioId)
-    // Only the owner renames a portfolio or rewrites its purpose.
-    .eq('user_id', user.id)
-    .select('id')
+  const changes = { name: fields.name, mandate: fields.mandate }
+  const save = (values: Record<string, unknown>) =>
+    supabase
+      .from('portfolios')
+      .update(values)
+      .eq('id', portfolioId)
+      // Only the owner renames a portfolio, rewrites its purpose or sets its currency.
+      .eq('user_id', user.id)
+      .select('id')
+  let { data, error } = await save(fields.currencyGiven ? { ...changes, currency: fields.currency } : changes)
+  // Before supabase/currency.sql: following the account setting is all there is, so save the rest.
+  if (error && missingColumn(error) && fields.currencyGiven) {
+    if (fields.currency) return { ok: false, error: CURRENCY_NOT_SET_UP }
+    ;({ data, error } = await save(changes))
+  }
 
   if (error) return { ok: false, error: 'Could not save the changes. Try again.' }
   if (!data?.length) return { ok: false, error: NOT_FOUND }
@@ -470,12 +495,13 @@ const venueOf = (row: HoldingRow) => toVenueId(row.exchange)
  */
 async function resolvePrice(
   supabase: Supabase,
+  portfolioId: string,
   item: { ticker: string; assetClass: AssetClass; venue?: string | null },
   date: string,
   manualInput: string | undefined,
   at: number | null = null
 ): Promise<{ ok: true; value: TradePrice } | { ok: false; error: string }> {
-  const found = await datedPrice(item, date, marketDate(), savedCloses(supabase), await getMoney(), at)
+  const found = await datedPrice(item, date, marketDate(), savedCloses(supabase), await portfolioMoney(supabase, portfolioId), at)
   if (found.ok) {
     // The source is kept with its pair: "Binance (BTC/USDT)", "Independent Reserve (BTC/SGD)".
     const shut = found.moment && !found.moment.inside ? ', the last trade before that time' : ''
@@ -788,7 +814,7 @@ export async function addHolding(portfolioId: string, formData: FormData): Promi
 
   if (kind !== 'cash' && text(formData, 'how') === 'bought') {
     // Bought just now: the market sets the price, not the form.
-    const found = await resolvePrice(supabase, { ticker, assetClass, venue }, openedAt, text(formData, 'manual_price'), moment.at)
+    const found = await resolvePrice(supabase, portfolioId, { ticker, assetClass, venue }, openedAt, text(formData, 'manual_price'), moment.at)
     if (!found.ok) return found
     priced = found.value
     costBasis = priced.price
@@ -1073,7 +1099,7 @@ export async function getTradePrice(
   if (!user) return { ok: false, error: SIGNED_OUT }
   const found = await checkTrade(supabase, user.id, portfolioId, holdingId, dateInput, side === 'buy' ? 'buy' : 'sell', atInput)
   if (!found.ok) return found
-  return datedPrice(found.item, dateInput, marketDate(), savedCloses(supabase), await getMoney(), found.at)
+  return datedPrice(found.item, dateInput, marketDate(), savedCloses(supabase), await portfolioMoney(supabase, portfolioId), found.at)
 }
 
 /** The price of something not yet held, on a date: for "Add a holding" when it was just bought. */
@@ -1081,7 +1107,7 @@ export async function getPriceOn(
   symbolInput: string,
   classInput: string,
   dateInput: string,
-  options: { at?: string | null; exchange?: string | null; market?: string | null } = {}
+  options: { at?: string | null; exchange?: string | null; market?: string | null; portfolioId?: string } = {}
 ): Promise<DatedPrice> {
   const { supabase, user } = await requireUser()
   if (!user) return { ok: false, error: SIGNED_OUT }
@@ -1100,7 +1126,9 @@ export async function getPriceOn(
   const problem = tradeDateProblem('buy', dateInput, '1970-01-01', moment.at)
   if (problem) return { ok: false, error: problem }
   const venue = kind === 'crypto' ? toVenueId(options.exchange) : null
-  return datedPrice({ ticker, assetClass, venue }, dateInput, today, savedCloses(supabase), await getMoney(), moment.at)
+  // Shown in the portfolio's currency when it is being added to one.
+  const money = options.portfolioId && isUuid(options.portfolioId) ? await portfolioMoney(supabase, options.portfolioId) : await getMoney()
+  return datedPrice({ ticker, assetClass, venue }, dateInput, today, savedCloses(supabase), money, moment.at)
 }
 
 /** For the exchange picker: every exchange that trades a coin, with its live price there. */
@@ -1141,7 +1169,7 @@ export async function sellHolding(
     return { ok: false, error: `You only hold ${formatShares(held)}. Enter that or less.` }
   }
 
-  const priced = await resolvePrice(supabase, found.item, dateInput, options.manualPrice, found.at)
+  const priced = await resolvePrice(supabase, portfolioId, found.item, dateInput, options.manualPrice, found.at)
   if (!priced.ok) return priced
   const price = priced.value.price
 
@@ -1238,7 +1266,7 @@ export async function buyMore(
   const found = await checkTrade(supabase, user.id, portfolioId, holdingId, dateInput, 'buy', options.at)
   if (!found.ok) return found
   const { holding, assetClass } = found
-  const priced = await resolvePrice(supabase, found.item, dateInput, options.manualPrice, found.at)
+  const priced = await resolvePrice(supabase, portfolioId, found.item, dateInput, options.manualPrice, found.at)
   if (!priced.ok) return priced
   const price = priced.value.price
   let spent: { amount: number; currency: string } | null = null
@@ -1392,7 +1420,7 @@ export async function getEntryPrice(portfolioId: string, entryId: string, dateIn
     dateInput,
     marketDate(),
     savedCloses(supabase),
-    await getMoney(),
+    await portfolioMoney(supabase, portfolioId),
     moment.at
   )
 }
@@ -1440,6 +1468,7 @@ export async function editHistoryEntry(portfolioId: string, entryId: string, inp
   } else if (movesInTime(entry, date, moment.at) || price === null) {
     const priced = await resolvePrice(
       supabase,
+      portfolioId,
       { ticker: holding.ticker, assetClass, venue: venueOf(holding) },
       date,
       input.manualPrice,
