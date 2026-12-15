@@ -91,6 +91,44 @@ function AboutPrices() {
   )
 }
 
+/** Why FolioQ's figures can differ from an exchange, broker or bank, in plain words. */
+const ESTIMATE_REASONS = [
+  'Prices come from public market data. They can be a few seconds or minutes behind, and differ a little from the exchange or broker you use.',
+  'Apps that sell to you directly, such as the Crypto.com App, add a markup to their buy and sell prices. FolioQ shows the market price, without it.',
+  'Selling would also cost trading fees and the gap between buy and sell prices. Those aren’t taken off the value shown.',
+  'Currencies are converted at market or official reference rates. Your bank or app usually gives a slightly worse rate.',
+  'A purchase or sale entered with a date or time is priced at the market then, which may not be the exact price your order filled at.',
+  'Stablecoins such as USDC kept as US-dollar cash are counted at exactly one dollar.',
+  'Amounts are rounded to the cent.',
+]
+
+/**
+ * Says plainly that the figures are a close estimate, not an exact balance,
+ * and opens to list why they may differ. Shown wherever a portfolio's total is.
+ */
+export function EstimateNote({ className = '' }: { className?: string }) {
+  return (
+    <details className={`group ${className}`}>
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <span className="font-medium text-black dark:text-zinc-50">These figures are a close estimate, not an exact balance.</span>{' '}
+        <span className="underline underline-offset-2">
+          <span className="group-open:hidden">Why they may differ</span>
+          <span className="hidden group-open:inline">Hide</span>
+        </span>
+      </summary>
+      <ul className="rise-in mt-2 flex list-disc flex-col gap-1 pl-4">
+        {ESTIMATE_REASONS.map((reason) => (
+          <li key={reason}>{reason}</li>
+        ))}
+      </ul>
+      <p className="mt-2">
+        FolioQ keeps a record; it is not your broker or bank. For the exact amount you hold, check your exchange, broker or
+        bank. <AboutPrices />
+      </p>
+    </details>
+  )
+}
+
 /** A source named in a note, linked to its site. */
 function Source({ source }: { source: { name: string; url: string } }) {
   return (

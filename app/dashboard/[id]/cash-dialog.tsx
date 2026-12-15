@@ -1,12 +1,12 @@
 'use client'
 
 import { useId, useState, useTransition } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine } from 'lucide-react'
 import { useMoney } from '@/app/components/money'
 import { dialogPanel, errorText, field, fieldLabel, outlineButton, primaryButton } from '@/app/components/styles'
 import { useToast } from '@/app/components/toast'
-import { moveMoney } from '@/app/dashboard/actions'
-import { currencyName, inOwn, type CashLine } from '@/app/dashboard/[id]/cash-choice'
+import { convertCash, moveMoney } from '@/app/dashboard/actions'
+import { currencyName, inOwn, useRate, type CashLine } from '@/app/dashboard/[id]/cash-choice'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { CURRENCIES } from '@/lib/currency'
 import { formatDate } from '@/lib/format'
@@ -322,5 +322,235 @@ export default function CashDialog({
         />
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * Converts cash from one currency to another inside the portfolio, as a bank
+ * or exchange would: SGD out, US dollars in. The amount received starts at
+ * the market rate for the date and can be changed to what was actually
+ * received, since banks and exchanges usually give a little less.
+ */
+export function ConvertDialog({ portfolioId, cashLines, today }: { portfolioId: string; cashLines: CashLine[]; today: string }) {
+  const toast = useToast()
+  const [open, setOpen] = useState(false)
+  if (!cashLines.some((l) => l.amount > 0)) return null
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger className={cashButton}>
+        <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+        Convert
+      </DialogTrigger>
+      <DialogContent className={dialogPanel}>
+        <DialogTitle className="text-2xl text-black dark:text-zinc-50">Convert currency</DialogTitle>
+        <DialogDescription className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">
+          Move cash from one currency to another inside this portfolio, for example SGD to US dollars before buying on an
+          exchange. The total value stays the same apart from the rate you got.
+        </DialogDescription>
+        {open && (
+          <ConvertForm
+            portfolioId={portfolioId}
+            cashLines={cashLines}
+            today={today}
+            onDone={(said) => {
+              setOpen(false)
+              toast(said)
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ConvertForm({
+  portfolioId,
+  cashLines,
+  today,
+  onDone,
+}: {
+  portfolioId: string
+  cashLines: CashLine[]
+  today: string
+  onDone: (said: string) => void
+}) {
+  const uid = useId()
+  const money = useMoney()
+  const funded = cashLines.filter((l) => l.amount > 0)
+  const [from, setFrom] = useState(funded[0]?.currency ?? 'USD')
+  const firstTo = (code: string) => (money.wanted !== code ? money.wanted : code === 'USD' ? 'SGD' : 'USD')
+  const [to, setTo] = useState(firstTo(funded[0]?.currency ?? 'USD'))
+  const [amount, setAmount] = useState('')
+  const [received, setReceived] = useState('')
+  const [date, setDate] = useState(today)
+  const [error, setError] = useState('')
+  const [pending, startTransition] = useTransition()
+
+  const line = funded.find((l) => l.currency === from)
+  const value = Number(amount)
+  const valid = value > 0 && Number.isFinite(value)
+  const tooMuch = valid && !cashCovers(line?.amount ?? 0, value)
+  // Units per US dollar for each side; their ratio is the market rate between them.
+  const fromRate = useRate(from, date)
+  const toRate = useRate(to, date)
+  const rate = fromRate && toRate ? toRate / fromRate : null
+  const atMarket = valid && rate ? Math.round(value * rate * 100) / 100 : null
+  const got = received.trim() !== '' ? Number(received) : atMarket
+  const gotValid = got !== null && Number.isFinite(got) && got > 0
+  const digits = rate === null ? 4 : rate >= 100 ? 2 : rate >= 1 ? 4 : 6
+
+  function onSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    setError('')
+    startTransition(async () => {
+      const result = await convertCash(portfolioId, from, to, amount, received, date)
+      if (!result.ok) return setError(result.error)
+      startTransition(() => onDone(`Converted ${inOwn(value, from)} to ${inOwn(result.received, to)}`))
+    })
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="rise-in mt-6 flex flex-col gap-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`${uid}-from`} className={fieldLabel}>
+            From
+          </label>
+          <select
+            id={`${uid}-from`}
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value)
+              if (e.target.value === to) setTo(firstTo(e.target.value))
+              setReceived('')
+            }}
+            className={field}
+          >
+            {funded.map((l) => (
+              <option key={l.currency} value={l.currency}>
+                {currencyName(l.currency)} ({inOwn(l.amount, l.currency)})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`${uid}-to`} className={fieldLabel}>
+            To
+          </label>
+          <select
+            id={`${uid}-to`}
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value)
+              setReceived('')
+            }}
+            className={field}
+          >
+            {CURRENCIES.filter((c) => c.code !== from).map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${uid}-amount`} className={fieldLabel}>
+          Amount in {from}
+        </label>
+        <input
+          id={`${uid}-amount`}
+          type="number"
+          inputMode="decimal"
+          min="0.01"
+          step="any"
+          required
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder={line ? String(line.amount) : '1000'}
+          className={field}
+        />
+        {line && (
+          <button
+            type="button"
+            onClick={() => setAmount(String(line.amount))}
+            className="self-start text-xs font-medium text-mint-700 underline-offset-4 hover:underline dark:text-mint-300"
+          >
+            Convert all {inOwn(line.amount, from)}
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${uid}-received`} className={fieldLabel}>
+          You received, in {to}
+        </label>
+        <input
+          id={`${uid}-received`}
+          type="number"
+          inputMode="decimal"
+          min="0.01"
+          step="any"
+          value={received}
+          onChange={(e) => setReceived(e.target.value)}
+          placeholder={atMarket !== null ? String(atMarket) : ''}
+          className={field}
+        />
+        <p className="text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+          {rate !== null
+            ? `Market rate ${date === today ? 'now' : `on ${formatDate(date)}`}: 1 ${from} = ${rate.toFixed(digits)} ${to}. `
+            : fromRate === null || toRate === null
+              ? 'No market rate could be found for that date. '
+              : 'Finding the market rate… '}
+          Leave it blank to use the market rate, or enter what your bank or exchange actually gave you, which is usually a
+          little less.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${uid}-date`} className={fieldLabel}>
+          Date
+        </label>
+        <input
+          id={`${uid}-date`}
+          type="date"
+          required
+          max={today}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          className={field}
+        />
+      </div>
+
+      {valid && (
+        <div aria-live="polite" className="rise-in rounded-2xl bg-zinc-100 px-4 py-3 text-sm dark:bg-white/[.05]">
+          {tooMuch ? (
+            <p className={errorText}>
+              This portfolio has {inOwn(line?.amount ?? 0, from)} in {currencyName(from)} cash. Convert less.
+            </p>
+          ) : (
+            <p className="text-zinc-700 dark:text-zinc-300">
+              {inOwn(value, from)} becomes{' '}
+              <span className="font-semibold tabular-nums text-black dark:text-zinc-50">{gotValid ? inOwn(got, to) : '…'}</span>.{' '}
+              {currencyName(from)} cash afterwards: {inOwn(Math.max(0, (line?.amount ?? 0) - value), from)}.
+            </p>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className={errorText}>
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <DialogClose className={outlineButton}>Cancel</DialogClose>
+        <button type="submit" disabled={pending || !valid || tooMuch || !gotValid} className={primaryButton}>
+          {pending ? 'Converting…' : 'Convert'}
+        </button>
+      </div>
+    </form>
   )
 }

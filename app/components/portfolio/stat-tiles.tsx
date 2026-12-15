@@ -1,4 +1,4 @@
-import { Amount, RateNote } from '@/app/components/money'
+import { Amount, EstimateNote, RateNote } from '@/app/components/money'
 import Delta from '@/app/components/portfolio/delta'
 import { Flash } from '@/app/components/portfolio/live'
 import { card } from '@/app/components/styles'
@@ -91,6 +91,7 @@ export default function StatTiles({
           <Delta amount={totals.dayChange} ratio={totals.dayChangePct} />
         </Tile>
       </div>
+      <EstimateNote className="border-t border-black/[.06] px-6 py-2.5 text-xs leading-5 text-zinc-600 dark:border-white/[.08] dark:text-zinc-400" />
       <RateNote className="border-t border-black/[.06] px-6 py-2.5 text-xs leading-5 text-zinc-600 dark:border-white/[.08] dark:text-zinc-400" />
       {(notes.length > 0 || footer) && (
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-black/[.06] px-6 py-2.5 dark:border-white/[.08]">

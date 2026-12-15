@@ -1,13 +1,13 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Flag, HandCoins, PencilLine, ShoppingCart, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronRight, Flag, HandCoins, PencilLine, ShoppingCart, Trash2 } from 'lucide-react'
 import { useMoney } from '@/app/components/money'
 import Delta from '@/app/components/portfolio/delta'
 import { METALS, kindOf, unitName, type AssetClass } from '@/lib/assets'
 import { CURRENCIES, money as inCurrency } from '@/lib/currency'
 import { formatDate, formatDayDate, formatMoney, formatShares } from '@/lib/format'
-import { ENTERED, isEditable, purposeWord, saleGain, takesPurpose, type HistoryEntry } from '@/lib/history'
+import { ENTERED, isConversion, isEditable, purposeWord, saleGain, takesPurpose, type HistoryEntry } from '@/lib/history'
 import EditEntryDialog from '@/app/components/portfolio/edit-entry-dialog'
 import PurposeDialog from '@/app/components/portfolio/purpose-dialog'
 
@@ -49,6 +49,14 @@ const nameOf = (e: HistoryEntry) => (kindOf(e.assetClass) === 'metal' ? (METALS[
 
 /** "US dollar", "Singapore dollar": the cash line a trade's money went through. */
 const currencyWord = (e: HistoryEntry) => CURRENCIES.find((c) => c.code === e.cashCurrency)?.name ?? e.cashCurrency
+
+/** The other side of a conversion: its currency, the amount, and the rate as "1 SGD = 0.7689 USD". */
+function otherSide(e: HistoryEntry): { code: string; amount: string; rate: string } | null {
+  if (!e.price || e.cashCurrency === e.ticker) return null
+  const amount = inCurrency(e.quantity * e.price, { code: e.cashCurrency, rate: 1 })
+  const digits = e.price >= 100 ? 2 : e.price >= 1 ? 4 : 6
+  return { code: e.cashCurrency, amount, rate: `1 ${e.ticker} = ${e.price.toFixed(digits)} ${e.cashCurrency}` }
+}
 
 const amountOf = (e: HistoryEntry, quantity: number) =>
   kindOf(e.assetClass) === 'cash'
@@ -222,8 +230,24 @@ export default function HoldingHistory({
         return { title: 'Corrected by hand', detail: text ? `Changed the ${text}.` : null }
       }
       case 'deposited':
+        if (isConversion(e)) {
+          const from = otherSide(e)
+          return {
+            title: `Converted into ${e.ticker}${from ? ` from ${from.code}` : ''}`,
+            detail: [from && `${amountOf(e, e.quantity)} received for ${from.amount}, at ${from.rate}.`, e.purpose && `Note: ${e.purpose}`]
+              .filter(Boolean)
+              .join(' ') || null,
+          }
+        }
         return { title: `Added ${amountOf(e, e.quantity)}`, detail: e.purpose ? `From: ${e.purpose}` : null }
       case 'withdrawn':
+        if (isConversion(e)) {
+          const to = otherSide(e)
+          return {
+            title: `Converted ${amountOf(e, e.quantity)}${to ? ` to ${to.code}` : ''}`,
+            detail: [to && `Received ${to.amount}, at ${to.rate}.`, e.purpose && `Note: ${e.purpose}`].filter(Boolean).join(' ') || null,
+          }
+        }
         return { title: `Took out ${amountOf(e, e.quantity)}`, detail: e.purpose ? `For: ${e.purpose}` : null }
       case 'removed':
         return {
@@ -273,7 +297,7 @@ export default function HoldingHistory({
   return (
     <ol className="flex flex-col">
       {entries.map((e, i) => {
-        const Icon = ICONS[e.kind]
+        const Icon = isConversion(e) ? ArrowLeftRight : ICONS[e.kind]
         const { title, detail } = describe(e)
         const gain = !isCash ? saleGain(e) : null
         const by = e.beforeHistory ? null : e.createdBy && e.createdBy === context.me ? 'you' : e.actorName

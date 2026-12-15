@@ -5,7 +5,7 @@ import AskBar from '@/app/components/app/ask-bar'
 import FocusTabs from '@/app/components/app/focus-tabs'
 import QMark from '@/app/components/app/q-mark'
 import RecordTrack, { type RecordPart } from '@/app/components/app/record-track'
-import { Amount, MoneyProvider, RateNote, RollingAmount } from '@/app/components/money'
+import { Amount, EstimateNote, MoneyProvider, RateNote, RollingAmount } from '@/app/components/money'
 import Wiggle from '@/app/components/motion/wiggle'
 import Delta from '@/app/components/portfolio/delta'
 import LiveSync from '@/app/components/portfolio/live-sync'
@@ -249,7 +249,8 @@ export default async function DashboardHome({ searchParams }: Props) {
           )}
         </p>
 
-        <RateNote className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500 dark:text-zinc-400" />
+        <EstimateNote className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500 dark:text-zinc-400" />
+        <RateNote className="mt-1.5 max-w-2xl text-xs leading-5 text-zinc-500 dark:text-zinc-400" />
 
         {cards.length > 1 && (
           <FocusTabs

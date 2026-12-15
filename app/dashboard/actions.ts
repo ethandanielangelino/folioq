@@ -36,6 +36,7 @@ import {
   ENTERED,
   historyNotSetUp,
   holdingAfterEdit,
+  CONVERTED_CASH,
   cleanPurpose,
   isEditable,
   takesPurpose,
@@ -668,6 +669,78 @@ export async function moveMoney(
     return { ok: true, note: logged.saved ? `The money was ${moved}. ${PURPOSE_NOT_SET_UP}` : undefined }
   }
   return { ok: true }
+}
+
+
+/**
+ * Converts money from one of the portfolio's cash lines into another
+ * currency, as a bank or exchange would: `fromAmount` leaves the first line
+ * and `toAmount`, what was actually received, goes into the second (made if
+ * there is none). Blank `toAmountInput` uses the market rate on that date.
+ * Recorded as a linked pair in the two lines' histories: each entry names the
+ * other currency (cash_currency) and the rate (price, units of the other
+ * currency per unit of its own), marked as a conversion.
+ */
+export async function convertCash(
+  portfolioId: string,
+  fromInput: string,
+  toInput: string,
+  fromAmountInput: string,
+  toAmountInput: string,
+  dateInput: string
+): Promise<{ ok: true; received: number } | { ok: false; error: string }> {
+  const { supabase, user } = await requireUser()
+  if (!user) return { ok: false, error: SIGNED_OUT }
+  if (!(await canEdit(supabase, user.id, portfolioId))) return { ok: false, error: VIEW_ONLY }
+  if (!isCurrency(fromInput) || !isCurrency(toInput)) return { ok: false, error: 'Choose both currencies.' }
+  if (fromInput === toInput) return { ok: false, error: 'Choose two different currencies.' }
+  const fromAmount = Number(fromAmountInput)
+  if (!Number.isFinite(fromAmount) || fromAmount <= 0 || fromAmount > 1e12) {
+    return { ok: false, error: 'Enter how much to convert.' }
+  }
+  const problem = dateProblem(dateInput, 'date')
+  if (problem) return { ok: false, error: problem }
+
+  let toAmount = Number(toAmountInput)
+  if (String(toAmountInput ?? '').trim() === '') {
+    const today = marketDate()
+    const [from, to] = await Promise.all([getRateOn(fromInput, dateInput, today), getRateOn(toInput, dateInput, today)])
+    if (!from || !to) return { ok: false, error: 'No exchange rate could be found for that date. Enter the amount you received.' }
+    toAmount = Math.round(((fromAmount * to.rate) / from.rate) * 100) / 100
+  }
+  if (!Number.isFinite(toAmount) || toAmount <= 0 || toAmount > 1e12) {
+    return { ok: false, error: 'Enter the amount you received, greater than zero.' }
+  }
+
+  const out = await moveCash(supabase, portfolioId, fromInput, -fromAmount, {
+    openedAt: dateInput,
+    short: (have) => `This portfolio has ${have} in ${currencyName(fromInput)} cash. Convert less.`,
+  })
+  if (!out.ok) return out
+  const into = await moveCash(supabase, portfolioId, toInput, toAmount, { openedAt: dateInput, short: () => '' })
+  if (!into.ok) {
+    await out.undo()
+    return into
+  }
+
+  await logHistory(supabase, user, portfolioId, { ticker: fromInput, assetClass: 'cash' }, {
+    kind: 'withdrawn',
+    quantity: fromAmount,
+    tradeDate: dateInput,
+    priceSource: CONVERTED_CASH,
+    price: toAmount / fromAmount,
+    cashCurrency: toInput,
+  })
+  await logHistory(supabase, user, portfolioId, { ticker: toInput, assetClass: 'cash' }, {
+    kind: 'deposited',
+    quantity: toAmount,
+    tradeDate: dateInput,
+    priceSource: CONVERTED_CASH,
+    price: fromAmount / toAmount,
+    cashCurrency: fromInput,
+  })
+  refresh(portfolioId)
+  return { ok: true, received: toAmount }
 }
 
 /**

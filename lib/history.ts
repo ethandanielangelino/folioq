@@ -75,6 +75,18 @@ export function cleanPurpose(value: unknown): string {
   return value.replace(/\s+/g, ' ').trim().slice(0, PURPOSE_MAX).trim()
 }
 
+/** The price source that marks the two entries of a conversion between cash lines. */
+export const CONVERTED_CASH = 'converted'
+
+/**
+ * One side of a conversion between cash lines: money out of one currency
+ * (withdrawn) and into another (deposited). `cashCurrency` is the other
+ * currency, and `price` how many of it per unit of this one.
+ */
+export function isConversion(entry: Pick<HistoryEntry, 'kind' | 'priceSource'>): boolean {
+  return (entry.kind === 'withdrawn' || entry.kind === 'deposited') && entry.priceSource === CONVERTED_CASH
+}
+
 /** Cash entries that can carry a note: money added (where from) or taken out (what for). */
 export function takesPurpose(entry: Pick<HistoryEntry, 'kind' | 'assetClass' | 'beforeHistory'>): boolean {
   if (entry.assetClass !== 'cash') return false

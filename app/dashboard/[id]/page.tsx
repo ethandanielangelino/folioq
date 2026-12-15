@@ -14,7 +14,7 @@ import ThesisList from '@/app/components/portfolio/thesis-list'
 import { outlineButton } from '@/app/components/styles'
 import AssistantPanel from '@/app/dashboard/[id]/assistant-panel'
 import AddHoldingDialog from '@/app/dashboard/[id]/add-holding-dialog'
-import CashDialog from '@/app/dashboard/[id]/cash-dialog'
+import CashDialog, { ConvertDialog } from '@/app/dashboard/[id]/cash-dialog'
 import HoldingMenu from '@/app/dashboard/[id]/holding-menu'
 import TradeDialog from '@/app/dashboard/[id]/trade-dialog'
 import ShareDialog from '@/app/dashboard/[id]/share-dialog'
@@ -294,6 +294,7 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
                       <>
                         <CashDialog portfolioId={portfolio.id} direction="in" cashLines={cashLines} today={today} />
                         <CashDialog portfolioId={portfolio.id} direction="out" cashLines={cashLines} today={today} />
+                        <ConvertDialog portfolioId={portfolio.id} cashLines={cashLines} today={today} />
                       </>
                     ) : undefined
                   }
