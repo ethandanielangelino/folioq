@@ -59,7 +59,7 @@ export default function SiteHeader() {
           <div className="flex items-center gap-6">
             <Link href="/" className="flex items-center gap-2.5 rounded-full">
               <Image
-                src="/FolioQ-logo.png"
+                src="/folioq-logo-q.png"
                 alt=""
                 width={32}
                 height={32}

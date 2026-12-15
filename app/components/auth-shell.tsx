@@ -23,7 +23,7 @@ export default function AuthShell({
       <div className="flex flex-col px-6 py-6 sm:px-10">
         <Link href="/" className="flex items-center gap-2.5 self-start rounded-full">
           <Image
-            src="/FolioQ-logo.png"
+            src="/folioq-logo-q.png"
             alt=""
             width={32}
             height={32}

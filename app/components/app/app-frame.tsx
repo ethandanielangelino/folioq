@@ -51,7 +51,7 @@ function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
       aria-label="FolioQ home"
       className="flex items-center gap-2.5 rounded-full"
     >
-      <Image src="/FolioQ-logo.png" alt="" width={28} height={28} className="h-7 w-7 rounded-full" priority />
+      <Image src="/folioq-logo-q.png" alt="" width={28} height={28} className="h-7 w-7 rounded-full" priority />
       <span className="text-lg font-semibold tracking-tight text-black dark:text-zinc-50">FolioQ</span>
     </Link>
   )

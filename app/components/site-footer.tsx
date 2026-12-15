@@ -57,7 +57,7 @@ export default function SiteFooter() {
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-12 sm:grid-cols-[1.5fr_1fr_1fr_1fr] sm:px-10">
         <div>
           <p className="flex items-center gap-2.5 text-base font-semibold text-black dark:text-zinc-50">
-            <Image src="/FolioQ-logo.png" alt="" width={28} height={28} className="h-7 w-7 rounded-full" />
+            <Image src="/folioq-logo-q.png" alt="" width={28} height={28} className="h-7 w-7 rounded-full" />
             FolioQ
           </p>
           <p className="mt-3 max-w-xs text-sm leading-6 text-zinc-500 dark:text-zinc-400">

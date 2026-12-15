@@ -265,24 +265,24 @@ export default async function DashboardHome({ searchParams }: Props) {
       {subject && (
         <section
           aria-label="Ask the assistant"
-          className="relative mt-8 overflow-hidden rounded-[1.75rem] bg-black px-6 py-8 shadow-xl shadow-black/15 sm:px-10 sm:py-10 dark:bg-zinc-900"
+          className="relative mt-8 overflow-hidden rounded-[1.75rem] bg-black px-6 py-8 shadow-xl shadow-black/15 sm:px-10 sm:py-10 dark:bg-[#f8f5ef] dark:shadow-black/40"
         >
-          <div aria-hidden="true" className="rings rings-on-ink pointer-events-none absolute inset-0" />
+          <div aria-hidden="true" className="rings rings-on-ink rings-flip pointer-events-none absolute inset-0" />
           <div className="relative grid items-center gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
             <div className="flex items-center gap-5">
               <QMark className="h-20 w-20 shrink-0 sm:h-24 sm:w-24" />
               <div className="min-w-0">
-                <p className="text-2xl leading-[1.3] text-zinc-50 [font-family:var(--font-serif),serif] sm:text-[1.7rem]">
+                <p className="text-2xl leading-[1.3] text-zinc-50 [font-family:var(--font-serif),serif] sm:text-[1.7rem] dark:text-zinc-950">
                   {subject.holdingCount === 0
                     ? `Add a holding to ${subject.portfolio.name} and I’ll have something to read.`
                     : `I’ve read ${subject.portfolio.name}. What do you want to test?`}
                 </p>
-                <p className="mt-2 text-sm leading-6 text-zinc-400">
+                <p className="mt-2 text-sm leading-6 text-zinc-400 dark:text-zinc-600">
                   {subject.holdingCount > 0 && !subject.portfolio.mandate?.trim() ? (
                     <>
                       <Link
                         href={`/dashboard/${subject.portfolio.id}?edit=purpose`}
-                        className="font-medium text-mint-300 underline-offset-4 hover:underline"
+                        className="font-medium text-mint-300 underline-offset-4 hover:underline dark:text-mint-700"
                       >
                         Say what it is for
                       </Link>{' '}

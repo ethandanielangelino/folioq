@@ -35,7 +35,7 @@ export default async function SharedPortfolioPage({ params }: Props) {
         <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 rounded-full border border-black/[.07] bg-white/70 py-2 pr-3 pl-4 sm:pl-5 dark:border-white/[.08] dark:bg-zinc-900/60">
           <Link href="/" className="flex items-center gap-2.5 rounded-full">
             <Image
-              src="/FolioQ-logo.png"
+              src="/folioq-logo-q.png"
               alt=""
               width={32}
               height={32}
