@@ -379,6 +379,12 @@ html.theme-switching::view-transition-new(root) {
 /* Sidebar open and closed: see the motion section at the end of this file. */
 
 /* The assistant's mark on the signed-in home page: the logo's ring turning slowly. */
+.qmark-spin {
+  /* The ring's centre in the image, so it turns in place under the still tail. */
+  transform-origin: 49.1% 49.95%;
+  animation: qmark-turn 40s linear infinite;
+  will-change: rotate;
+}
 .qmark-ring {
   transform-box: fill-box;
   transform-origin: center;
